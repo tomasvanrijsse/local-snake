@@ -4,6 +4,7 @@ const BASE_TICK_MS = 120;
 const POWERUP_SPAWN_INTERVAL = 5000;
 const POWERUP_DURATION = 5000;
 const JUMP_DISTANCE = 7;
+const GROWTH_INTERVAL = 25; // grow 1 segment every 25 ticks (~3 seconds)
 
 const COLORS = [
   '#FF4136', '#2ECC40', '#0074D9', '#FFDC00',
@@ -41,6 +42,7 @@ function addPlayer(id, name, color) {
     effects: {},
     pendingPowerup: null,
     tickCounter: 0,
+    growthCounter: 0,
   });
 
   return { color: finalColor };
@@ -77,6 +79,7 @@ function spawnPlayers() {
     player.effects = {};
     player.pendingPowerup = null;
     player.tickCounter = 0;
+    player.growthCounter = 0;
   }
 }
 
@@ -125,6 +128,17 @@ function getAllSegments() {
   return segs;
 }
 
+// Adds a new head, applying growth logic (every GROWTH_INTERVAL moves, keep tail).
+function advanceSegments(player, newHead) {
+  player.segments.unshift(newHead);
+  player.growthCounter++;
+  if (player.growthCounter >= GROWTH_INTERVAL) {
+    player.growthCounter = 0; // grow: keep tail this tick
+  } else {
+    player.segments.pop();
+  }
+}
+
 function tick() {
   const alivePlayers = [...players.values()].filter(p => p.alive);
   if (alivePlayers.length <= 1) return;
@@ -160,8 +174,7 @@ function tick() {
       continue;
     }
 
-    player.segments.unshift(head);
-    player.segments.pop();
+    advanceSegments(player, head);
 
     const puIndex = powerups.findIndex(p => p.x === head.x && p.y === head.y);
     if (puIndex !== -1) {
@@ -198,8 +211,29 @@ function applyPowerup(player, type) {
 function activatePowerup(playerId) {
   const player = players.get(playerId);
   if (!player || !player.alive || !player.pendingPowerup) return;
-  applyPowerup(player, player.pendingPowerup);
+
+  const type = player.pendingPowerup;
   player.pendingPowerup = null;
+
+  if (type === 'jump') {
+    // Teleport head forward JUMP_DISTANCE steps, preserving snake length.
+    const head = player.segments[0];
+    const newHead = {
+      x: (head.x + dx(player.direction) * JUMP_DISTANCE + GRID_WIDTH * 2) % GRID_WIDTH,
+      y: (head.y + dy(player.direction) * JUMP_DISTANCE + GRID_HEIGHT * 2) % GRID_HEIGHT,
+    };
+
+    const allSegs = getAllSegments();
+    if (allSegs.some(s => s.x === newHead.x && s.y === newHead.y)) {
+      player.alive = false;
+      const stillAlive = [...players.values()].filter(p => p.alive);
+      if (stillAlive.length <= 1) endGame(stillAlive[0]?.id || null);
+    } else {
+      advanceSegments(player, newHead);
+    }
+  } else {
+    applyPowerup(player, type);
+  }
 }
 
 function endGame(winnerId) {
@@ -246,6 +280,7 @@ function reset() {
     player.segments = [];
     player.effects = {};
     player.pendingPowerup = null;
+    player.growthCounter = 0;
   }
 }
 

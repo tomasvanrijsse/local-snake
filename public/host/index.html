@@ -171,6 +171,7 @@
   <div class="powerup-legend">
     <div class="powerup-legend-item">⚡ Sneller</div>
     <div class="powerup-legend-item">🐢 Langzamer</div>
+    <div class="powerup-legend-item">🦘 Spring</div>
   </div>
 
   <div id="controls">
@@ -205,12 +206,15 @@ let CELL = 14;
 const POWERUP_EMOJI = {
   speed_up: '⚡',
   speed_down: '🐢',
+  jump: '🦘',
 };
 
 const EFFECT_LABELS = {
   speed_up: '⚡ SNEL',
   speed_down: '🐢 TRAAG',
+  jump: '🦘 SPRING',
 };
+
 
 function resizeCanvas(gridW, gridH) {
   const maxW = window.innerWidth - 280;
@@ -237,7 +241,7 @@ function draw() {
     ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
   }
 
-  for (const pu of powerups) {
+  for (const pu of (powerups || [])) {
     const emoji = POWERUP_EMOJI[pu.type] || '?';
     const pulse = 0.7 + 0.3 * Math.sin(Date.now() / 200);
     ctx.font = `${CELL * pulse}px serif`;
