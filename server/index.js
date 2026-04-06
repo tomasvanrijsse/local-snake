@@ -14,14 +14,16 @@ const PORT = 3000;
 
 app.use('/host', express.static(path.join(__dirname, '../public/host')));
 app.use('/player', express.static(path.join(__dirname, '../public/player')));
-app.get('/', (req, res) => res.redirect('/host'));
 
 app.get('/qr', async (req, res) => {
   const ip = getLocalIP();
-  const url = `http://${ip}:${PORT}/player`;
+  const url = `http://${ip}:${PORT}/`;
   const qr = await QRCode.toDataURL(url, { width: 300, margin: 1 });
   res.json({ qr, url });
 });
+
+// Serve the player controller at the root so the join URL is just http://IP:3000/
+app.use('/', express.static(path.join(__dirname, '../public/player')));
 
 app.get('/state', (req, res) => {
   res.json(game.getPublicState());
