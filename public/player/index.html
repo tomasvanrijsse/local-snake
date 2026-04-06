@@ -230,6 +230,20 @@ let myName = null;
 let ws = null;
 let currentPhase = 'lobby';
 
+const SESSION_KEY = 'snakeSession';
+
+function saveSession(token, name, color) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ token, name, color }));
+}
+
+function loadSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return null; }
+}
+
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+}
+
 const screens = {
   join: document.getElementById('screen-join'),
   lobby: document.getElementById('screen-lobby'),
@@ -350,14 +364,30 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 
 ws = new WebSocket(`ws://${location.host}`);
 
+ws.onopen = () => {
+  const session = loadSession();
+  if (session) {
+    // Try to resume the previous session automatically.
+    ws.send(JSON.stringify({ type: 'resume_session', token: session.token }));
+  }
+};
+
 ws.onmessage = (e) => {
   const msg = JSON.parse(e.data);
+
+  if (msg.type === 'session_invalid') {
+    // Server doesn't know this session (e.g. server restarted); start fresh.
+    clearSession();
+    showScreen('join');
+    return;
+  }
 
   if (msg.type === 'registered' && msg.role === 'player') {
     if (msg.error) { joinError.textContent = msg.error; return; }
     myId = msg.playerId;
     myColor = msg.color;
-    myName = nameInput.value.trim();
+    myName = msg.name || nameInput.value.trim();
+    saveSession(msg.token, myName, myColor);
     document.getElementById('my-color-dot').style.background = myColor;
     document.getElementById('my-name-display').textContent = myName;
     showScreen('lobby');
@@ -374,12 +404,13 @@ ws.onmessage = (e) => {
 
     const me = players.find(p => p.id === myId);
     const isHostPlayer = myId === hostPlayerId;
+    const connectedCount = players.filter(p => p.connected).length;
 
     const btnStart = document.getElementById('btn-start');
     const lobbyStatus = document.getElementById('lobby-status');
     if (isHostPlayer) {
-      btnStart.style.display = players.length >= 2 ? 'block' : 'none';
-      lobbyStatus.textContent = players.length >= 2
+      btnStart.style.display = connectedCount >= 2 ? 'block' : 'none';
+      lobbyStatus.textContent = connectedCount >= 2
         ? 'Jij kan het spel starten!'
         : 'Wachten op meer spelers...';
     } else {
@@ -420,6 +451,7 @@ ws.onmessage = (e) => {
 };
 
 ws.onclose = () => {
+  // Don't clear session on close — allow rejoining when the page reopens.
   if (myId) showScreen('end');
 };
 </script>

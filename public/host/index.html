@@ -271,7 +271,8 @@ function renderSidebar() {
   if (!state) return;
   const { players, phase } = state;
 
-  btnStart.disabled = phase !== 'lobby' || players.length < 2;
+  const connectedCount = players.filter(p => p.connected).length;
+  btnStart.disabled = phase !== 'lobby' || connectedCount < 2;
 
   if (players.length === 0) {
     playerList.innerHTML = '<div style="color:#444;font-size:12px;">Wachten op spelers...</div>';
@@ -280,9 +281,10 @@ function renderSidebar() {
 
   playerList.innerHTML = players.map(p => {
     const effects = p.effects.map(e => `<span class="effect-badge">${EFFECT_LABELS[e] || e}</span>`).join('');
-    return `<div class="player-entry ${p.alive ? '' : 'player-dead'}">
-      <div class="player-dot" style="background:${p.color}"></div>
-      <span class="player-name">${p.name}</span>
+    const disconnected = !p.connected ? ' player-dead' : '';
+    return `<div class="player-entry${disconnected}">
+      <div class="player-dot" style="background:${p.color}${p.connected ? '' : ';opacity:0.4'}"></div>
+      <span class="player-name">${p.name}${p.connected ? '' : ' <span style="font-size:10px;color:#555">(weg)</span>'}</span>
       ${effects}
       <span class="player-score">${p.score}</span>
     </div>`;

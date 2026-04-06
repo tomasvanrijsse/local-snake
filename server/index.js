@@ -39,7 +39,12 @@ function getLocalIP() {
   return 'localhost';
 }
 
-const clients = new Map();
+function generateToken() {
+  return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+}
+
+const clients = new Map();   // clientId/token → ws
+const sessions = new Map();  // token → { name, color }
 
 wss.on('connection', (ws) => {
   let clientId = null;
@@ -56,10 +61,39 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'register_player') {
-      clientId = `player_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      clients.set(clientId, ws);
-      const result = game.addPlayer(clientId, msg.name, msg.color);
-      ws.send(JSON.stringify({ type: 'registered', role: 'player', playerId: clientId, ...result }));
+      const token = generateToken();
+      clientId = token;
+      clients.set(token, ws);
+      sessions.set(token, { name: msg.name, color: msg.color });
+
+      const result = game.addPlayer(token, msg.name, msg.color);
+      if (result.error) {
+        ws.send(JSON.stringify({ type: 'registered', role: 'player', error: result.error }));
+        return;
+      }
+      ws.send(JSON.stringify({ type: 'registered', role: 'player', playerId: token, token, color: result.color }));
+      broadcastState();
+    }
+
+    if (msg.type === 'resume_session') {
+      const token = msg.token;
+      const session = sessions.get(token);
+      if (!session) {
+        ws.send(JSON.stringify({ type: 'session_invalid' }));
+        return;
+      }
+      clientId = token;
+      clients.set(token, ws);
+
+      // Re-adds the player if they somehow dropped from the map; no-op if they're already there.
+      const result = game.addPlayer(token, session.name, session.color);
+      const color = result.color || session.color;
+
+      ws.send(JSON.stringify({
+        type: 'registered', role: 'player',
+        playerId: token, token,
+        color, name: session.name,
+      }));
       broadcastState();
     }
 
@@ -86,7 +120,8 @@ wss.on('connection', (ws) => {
     if (clientId) {
       clients.delete(clientId);
       if (clientId !== 'host') {
-        game.removePlayer(clientId);
+        // Mark disconnected but keep the player in the game for reconnection.
+        game.setConnected(clientId, false);
         broadcastState();
       }
     }

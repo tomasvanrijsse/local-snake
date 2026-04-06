@@ -21,7 +21,14 @@ let gameOverCallback = null;
 let hostPlayerId = null;
 
 function addPlayer(id, name, color) {
-  if (phase !== 'lobby') return { error: 'Game in progress' };
+  // Reconnection: player already exists, just mark as connected again.
+  if (players.has(id)) {
+    const player = players.get(id);
+    player.connected = true;
+    if (!hostPlayerId) hostPlayerId = id;
+    return { color: player.color };
+  }
+
   if (players.size >= 8) return { error: 'Game full' };
   if (!hostPlayerId) hostPlayerId = id;
 
@@ -30,11 +37,12 @@ function addPlayer(id, name, color) {
     ? color
     : COLORS.find(c => !usedColors.includes(c)) || COLORS[0];
 
+  // Players joining mid-game wait for the next round (alive: false, no segments).
   players.set(id, {
     id,
     name: name || `Speler ${players.size + 1}`,
     color: finalColor,
-    alive: true,
+    alive: phase === 'lobby',
     score: 0,
     segments: [],
     direction: 'right',
@@ -43,15 +51,42 @@ function addPlayer(id, name, color) {
     pendingPowerup: null,
     tickCounter: 0,
     growthCounter: 0,
+    connected: true,
   });
 
   return { color: finalColor };
 }
 
+function setConnected(id, connected) {
+  const player = players.get(id);
+  if (!player) return;
+  player.connected = connected;
+
+  // Hand host to another connected player if the host left.
+  if (!connected && id === hostPlayerId) {
+    const next = [...players.values()].find(p => p.connected && p.id !== id);
+    hostPlayerId = next ? next.id : null;
+  }
+  // Reclaim host if no one else has it.
+  if (connected && !hostPlayerId) {
+    hostPlayerId = id;
+  }
+
+  // Kill the snake immediately when disconnecting mid-game.
+  if (!connected && phase === 'playing' && player.alive) {
+    player.alive = false;
+    const stillAlive = [...players.values()].filter(p => p.alive);
+    if (stillAlive.length <= 1) {
+      endGame(stillAlive[0]?.id || null);
+    }
+  }
+}
+
 function removePlayer(id) {
   players.delete(id);
   if (hostPlayerId === id) {
-    hostPlayerId = players.size > 0 ? players.keys().next().value : null;
+    const next = [...players.values()].find(p => p.connected);
+    hostPlayerId = next ? next.id : null;
   }
 }
 
@@ -66,10 +101,17 @@ function setDirection(playerId, direction) {
 }
 
 function spawnPlayers() {
-  const positions = generateSpawnPositions(players.size);
+  // Only spawn players who are currently connected.
+  const connected = [...players.values()].filter(p => p.connected);
+  const positions = generateSpawnPositions(connected.length);
   const dirOptions = ['up', 'down', 'left', 'right'];
   let i = 0;
   for (const player of players.values()) {
+    if (!player.connected) {
+      player.alive = false;
+      player.segments = [];
+      continue;
+    }
     const pos = positions[i++];
     const dir = dirOptions[Math.floor(Math.random() * dirOptions.length)];
     player.segments = [pos, { x: pos.x - dx(dir), y: pos.y - dy(dir) }];
@@ -140,7 +182,8 @@ function advanceSegments(player, newHead) {
 }
 
 function tick() {
-  const alivePlayers = [...players.values()].filter(p => p.alive);
+  // Only process players who are alive and have a snake on the board.
+  const alivePlayers = [...players.values()].filter(p => p.alive && p.segments.length > 0);
   if (alivePlayers.length <= 1) return;
 
   const newHeads = new Map();
@@ -186,7 +229,7 @@ function tick() {
 
   tickCallback && tickCallback();
 
-  const stillAlive = [...players.values()].filter(p => p.alive);
+  const stillAlive = [...players.values()].filter(p => p.alive && p.segments.length > 0);
   if (stillAlive.length <= 1) {
     endGame(stillAlive[0]?.id || null);
   }
@@ -252,7 +295,8 @@ function endGame(winnerId) {
 }
 
 function start(onTick, onGameOver) {
-  if (phase !== 'lobby' || players.size < 2) return;
+  const connectedCount = [...players.values()].filter(p => p.connected).length;
+  if (phase !== 'lobby' || connectedCount < 2) return;
 
   tickCallback = onTick;
   gameOverCallback = onGameOver;
@@ -303,9 +347,10 @@ function getPublicState() {
       segments: p.segments,
       effects: Object.keys(p.effects),
       pendingPowerup: p.pendingPowerup,
+      connected: p.connected,
     })),
     powerups,
   };
 }
 
-module.exports = { addPlayer, removePlayer, setDirection, activatePowerup, start, reset, getPublicState, getHostPlayerId };
+module.exports = { addPlayer, removePlayer, setConnected, setDirection, activatePowerup, start, reset, getPublicState, getHostPlayerId };
