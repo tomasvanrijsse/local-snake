@@ -315,17 +315,23 @@ function updatePlayScreen(me) {
   if (me.pendingPowerup) {
     const info = EFFECT_LABELS[me.pendingPowerup] || { label: me.pendingPowerup, bg: '#333', color: '#fff' };
     pendingEl.innerHTML = `<span class="pu-emoji">${info.label.split(' ')[0]}</span><span>${info.label.split(' ').slice(1).join(' ')}</span>`;
-    btnActivate.textContent = `Gebruik ${info.label}`;
-    btnActivate.style.display = 'block';
+    btnActivate.textContent = `Use ${info.label}`;
+    btnActivate.disabled = false;
     btnActivate.style.background = info.color;
     btnActivate.style.color = info.bg;
   } else if (me.effects && me.effects.length > 0) {
     const info = EFFECT_LABELS[me.effects[0]] || { label: me.effects[0], bg: '#333', color: '#fff' };
-    pendingEl.innerHTML = `<span class="pu-emoji">${info.label.split(' ')[0]}</span><span style="color:${info.color}">${info.label.split(' ').slice(1).join(' ')} actief</span>`;
-    btnActivate.style.display = 'none';
+    pendingEl.innerHTML = `<span class="pu-emoji">${info.label.split(' ')[0]}</span><span style="color:${info.color}">${info.label.split(' ').slice(1).join(' ')} active</span>`;
+    btnActivate.textContent = 'USE POWER-UP';
+    btnActivate.disabled = true;
+    btnActivate.style.background = '';
+    btnActivate.style.color = '';
   } else {
     pendingEl.innerHTML = '';
-    btnActivate.style.display = 'none';
+    btnActivate.textContent = 'USE POWER-UP';
+    btnActivate.disabled = true;
+    btnActivate.style.background = '';
+    btnActivate.style.color = '';
   }
 }
 
