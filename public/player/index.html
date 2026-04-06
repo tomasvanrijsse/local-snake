@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Snake Party - Controller</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: #0a0a0f;
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  #screen-join, #screen-lobby, #screen-play, #screen-dead, #screen-end {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 24px;
+    gap: 20px;
+    text-align: center;
+  }
+
+  .active { display: flex !important; }
+
+  h1 { font-size: 32px; letter-spacing: 4px; }
+  h1 span { color: #4eff91; }
+
+  p { color: #888; font-size: 14px; letter-spacing: 1px; }
+
+  input[type="text"] {
+    background: #1a1a24;
+    border: 2px solid #333;
+    border-radius: 6px;
+    color: #fff;
+    font-family: inherit;
+    font-size: 20px;
+    padding: 12px 16px;
+    text-align: center;
+    width: 100%;
+    max-width: 280px;
+    outline: none;
+  }
+
+  input[type="text"]:focus { border-color: #4eff91; }
+
+  .color-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    max-width: 280px;
+    width: 100%;
+  }
+
+  .color-btn {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: transform 0.1s, border-color 0.1s;
+  }
+
+  .color-btn.selected { border-color: #fff; transform: scale(1.15); }
+  .color-btn.taken { opacity: 0.25; cursor: not-allowed; pointer-events: none; }
+
+  .join-btn {
+    background: #4eff91;
+    color: #0a0a0f;
+    border: none;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    padding: 14px 32px;
+    cursor: pointer;
+    text-transform: uppercase;
+    width: 100%;
+    max-width: 280px;
+  }
+
+  .join-btn:disabled { opacity: 0.4; }
+
+  #my-color-dot {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+  }
+
+  #my-name-display { font-size: 20px; letter-spacing: 2px; }
+
+  #screen-play {
+    justify-content: space-between;
+    padding: 16px 24px 32px;
+    gap: 0;
+  }
+
+  #pending-powerup {
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  #pending-powerup .pu-emoji { font-size: 32px; }
+
+  #btn-activate {
+    width: 100%;
+    padding: 20px;
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 3px;
+    cursor: pointer;
+    text-transform: uppercase;
+    display: none;
+  }
+
+  #dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    width: min(72vw, 300px);
+    aspect-ratio: 1;
+  }
+
+  .dpad-btn {
+    background: #1a1a24;
+    border: 2px solid #2a2a38;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    cursor: pointer;
+    transition: background 0.08s;
+    touch-action: none;
+  }
+
+  .dpad-btn:active, .dpad-btn.pressed { background: #2e2e45; border-color: #4eff91; }
+  .dpad-center { background: #111; border-color: #1a1a24; }
+
+
+  #dead-msg { font-size: 80px; }
+  #end-msg { font-size: 40px; }
+
+  .error-msg { color: #ff4136; font-size: 13px; min-height: 20px; }
+</style>
+</head>
+<body>
+
+<div id="screen-join" class="active">
+  <h1>SNA<span>KE</span></h1>
+  <input type="text" id="name-input" placeholder="Jouw naam" maxlength="12" autocomplete="off" />
+  <div class="color-grid" id="color-grid"></div>
+  <div class="error-msg" id="join-error"></div>
+  <button class="join-btn" id="join-btn" disabled>Meedoen</button>
+</div>
+
+<div id="screen-lobby">
+  <div id="my-color-dot"></div>
+  <div id="my-name-display"></div>
+  <p id="lobby-status">Wachten tot het spel start...</p>
+  <button id="btn-start" class="join-btn" style="display:none; margin-top:16px;">Start spel</button>
+</div>
+
+<div id="screen-play">
+  <div id="pending-powerup"></div>
+  <div id="dpad">
+    <div></div>
+    <div class="dpad-btn" id="btn-up" data-dir="up">▲</div>
+    <div></div>
+    <div class="dpad-btn" id="btn-left" data-dir="left">◀</div>
+    <div class="dpad-center"></div>
+    <div class="dpad-btn" id="btn-right" data-dir="right">▶</div>
+    <div></div>
+    <div class="dpad-btn" id="btn-down" data-dir="down">▼</div>
+    <div></div>
+  </div>
+  <button id="btn-activate"></button>
+</div>
+
+<div id="screen-dead">
+  <div id="dead-msg">💀</div>
+  <h1>DOOD</h1>
+  <p>Wacht tot de ronde klaar is...</p>
+</div>
+
+<div id="screen-end">
+  <div id="end-msg"></div>
+  <p id="end-status">Wachten op volgende ronde...</p>
+  <button id="btn-reset" class="join-btn" style="display:none; margin-top:16px;">Nieuwe ronde</button>
+</div>
+
+<script>
+const COLORS = [
+  '#FF4136', '#2ECC40', '#0074D9', '#FFDC00',
+  '#FF69B4', '#FF8C00', '#7FDBFF', '#B10DC9'
+];
+
+const EFFECT_LABELS = {
+  speed_up: { label: '⚡ SNEL', bg: '#554400', color: '#ffff00' },
+  speed_down: { label: '🐢 TRAAG', bg: '#001144', color: '#7777ff' },
+};
+
+let selectedColor = COLORS[0];
+let myId = null;
+let myColor = null;
+let myName = null;
+let ws = null;
+let currentPhase = 'lobby';
+
+const screens = {
+  join: document.getElementById('screen-join'),
+  lobby: document.getElementById('screen-lobby'),
+  play: document.getElementById('screen-play'),
+  dead: document.getElementById('screen-dead'),
+  end: document.getElementById('screen-end'),
+};
+
+function showScreen(name) {
+  for (const [k, el] of Object.entries(screens)) {
+    el.classList.toggle('active', k === name);
+  }
+}
+
+const colorGrid = document.getElementById('color-grid');
+COLORS.forEach(color => {
+  const btn = document.createElement('div');
+  btn.className = 'color-btn';
+  btn.style.background = color;
+  if (color === selectedColor) btn.classList.add('selected');
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedColor = color;
+  });
+  colorGrid.appendChild(btn);
+});
+
+const nameInput = document.getElementById('name-input');
+const joinBtn = document.getElementById('join-btn');
+const joinError = document.getElementById('join-error');
+
+nameInput.addEventListener('input', () => {
+  joinBtn.disabled = nameInput.value.trim().length < 1;
+  joinError.textContent = '';
+});
+
+joinBtn.addEventListener('click', () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({
+    type: 'register_player',
+    name: nameInput.value.trim(),
+    color: selectedColor,
+  }));
+});
+
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+  const dir = btn.dataset.dir;
+
+  const send = () => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'direction', direction: dir }));
+    }
+    btn.classList.add('pressed');
+    setTimeout(() => btn.classList.remove('pressed'), 100);
+  };
+
+  btn.addEventListener('touchstart', (e) => { e.preventDefault(); send(); }, { passive: false });
+  btn.addEventListener('mousedown', send);
+});
+
+function updateTakenColors(takenColors) {
+  document.querySelectorAll('.color-btn').forEach(btn => {
+    const color = btn.style.background;
+    const isTaken = takenColors.includes(color);
+    btn.classList.toggle('taken', isTaken);
+    if (isTaken && color === selectedColor && !myId) {
+      const nextColor = COLORS.find(c => !takenColors.includes(c));
+      if (nextColor) {
+        selectedColor = nextColor;
+        document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('selected'));
+        document.querySelectorAll('.color-btn').forEach(b => {
+          if (b.style.background === nextColor) b.classList.add('selected');
+        });
+      }
+    }
+  });
+}
+
+function updatePlayScreen(me) {
+  const pendingEl = document.getElementById('pending-powerup');
+  const btnActivate = document.getElementById('btn-activate');
+
+  if (me.pendingPowerup) {
+    const info = EFFECT_LABELS[me.pendingPowerup] || { label: me.pendingPowerup, bg: '#333', color: '#fff' };
+    pendingEl.innerHTML = `<span class="pu-emoji">${info.label.split(' ')[0]}</span><span>${info.label.split(' ').slice(1).join(' ')}</span>`;
+    btnActivate.textContent = `Gebruik ${info.label}`;
+    btnActivate.style.display = 'block';
+    btnActivate.style.background = info.color;
+    btnActivate.style.color = info.bg;
+  } else if (me.effects && me.effects.length > 0) {
+    const info = EFFECT_LABELS[me.effects[0]] || { label: me.effects[0], bg: '#333', color: '#fff' };
+    pendingEl.innerHTML = `<span class="pu-emoji">${info.label.split(' ')[0]}</span><span style="color:${info.color}">${info.label.split(' ').slice(1).join(' ')} actief</span>`;
+    btnActivate.style.display = 'none';
+  } else {
+    pendingEl.innerHTML = '';
+    btnActivate.style.display = 'none';
+  }
+}
+
+document.getElementById('btn-activate').addEventListener('click', () => {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'activate_powerup' }));
+});
+
+document.getElementById('btn-start').addEventListener('click', () => {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'start_game' }));
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'reset_game' }));
+});
+
+ws = new WebSocket(`ws://${location.host}`);
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+
+  if (msg.type === 'registered' && msg.role === 'player') {
+    if (msg.error) { joinError.textContent = msg.error; return; }
+    myId = msg.playerId;
+    myColor = msg.color;
+    myName = nameInput.value.trim();
+    document.getElementById('my-color-dot').style.background = myColor;
+    document.getElementById('my-name-display').textContent = myName;
+    showScreen('lobby');
+  }
+
+  if (msg.type === 'state') {
+    const { phase, players, hostPlayerId } = msg.state;
+    currentPhase = phase;
+
+    const takenColors = players.filter(p => p.id !== myId).map(p => p.color);
+    updateTakenColors(takenColors);
+
+    if (!myId) return;
+
+    const me = players.find(p => p.id === myId);
+    const isHostPlayer = myId === hostPlayerId;
+
+    const btnStart = document.getElementById('btn-start');
+    const lobbyStatus = document.getElementById('lobby-status');
+    if (isHostPlayer) {
+      btnStart.style.display = players.length >= 2 ? 'block' : 'none';
+      lobbyStatus.textContent = players.length >= 2
+        ? 'Jij kan het spel starten!'
+        : 'Wachten op meer spelers...';
+    } else {
+      btnStart.style.display = 'none';
+      lobbyStatus.textContent = 'Wachten tot het spel start...';
+    }
+
+    document.getElementById('btn-reset').style.display = 'none';
+
+    if (phase === 'lobby') {
+      showScreen('lobby');
+    } else if (phase === 'playing') {
+      if (me && !me.alive) {
+        showScreen('dead');
+      } else {
+        showScreen('play');
+        if (me) updatePlayScreen(me);
+      }
+    }
+  }
+
+  if (msg.type === 'game_over') {
+    const winner = msg.state.players.find(p => p.id === msg.winnerId);
+    const endMsg = document.getElementById('end-msg');
+    if (winner && winner.id === myId) {
+      endMsg.textContent = '🏆';
+      endMsg.title = 'Jij wint!';
+    } else if (winner) {
+      endMsg.textContent = '😢';
+    } else {
+      endMsg.textContent = '🤝';
+    }
+    const isHostPlayer = myId === msg.state.hostPlayerId;
+    document.getElementById('btn-reset').style.display = isHostPlayer ? 'block' : 'none';
+    document.getElementById('end-status').style.display = isHostPlayer ? 'none' : 'block';
+    showScreen('end');
+  }
+};
+
+ws.onclose = () => {
+  if (myId) showScreen('end');
+};
+</script>
+</body>
+</html>

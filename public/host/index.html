@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake Party</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #fff;
+    font-family: 'Courier New', monospace;
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+  }
+
+  #sidebar {
+    width: 260px;
+    flex-shrink: 0;
+    background: #111118;
+    border-right: 2px solid #222;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 16px;
+    gap: 20px;
+  }
+
+  #title {
+    font-size: 28px;
+    font-weight: bold;
+    letter-spacing: 4px;
+    color: #fff;
+    text-align: center;
+  }
+
+  #title span { color: #4eff91; }
+
+  #qr-section { text-align: center; }
+  #qr-section p { font-size: 11px; color: #666; margin-bottom: 8px; letter-spacing: 1px; text-transform: uppercase; }
+  #qr-img { width: 160px; height: 160px; border: 2px solid #333; border-radius: 4px; background: white; }
+  #join-url { font-size: 10px; color: #4eff91; margin-top: 6px; word-break: break-all; }
+
+  #players-section h3 { font-size: 11px; color: #666; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 10px; }
+
+  #player-list { display: flex; flex-direction: column; gap: 6px; }
+
+  .player-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: #1a1a24;
+    font-size: 13px;
+  }
+
+  .player-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .player-name { flex: 1; }
+  .player-score { color: #4eff91; font-weight: bold; }
+  .player-dead { opacity: 0.35; text-decoration: line-through; }
+
+  .effect-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: #333;
+  }
+
+  #controls {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  button {
+    padding: 10px;
+    border: none;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    font-weight: bold;
+    transition: opacity 0.15s;
+  }
+
+  button:hover { opacity: 0.85; }
+  button:disabled { opacity: 0.3; cursor: default; }
+
+  #btn-start { background: #4eff91; color: #0a0a0f; }
+  #btn-reset { background: #333; color: #fff; }
+
+  #game-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  #canvas {
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(10,10,15,0.85);
+    gap: 16px;
+  }
+
+  #overlay.hidden { display: none; }
+
+  #overlay h2 {
+    font-size: 48px;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+  }
+
+  #overlay p { color: #888; font-size: 14px; letter-spacing: 2px; }
+  #winner-text { font-size: 24px; letter-spacing: 3px; }
+
+  .powerup-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .powerup-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #666;
+  }
+
+
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="title">SNA<span>KE</span></div>
+
+  <div id="qr-section">
+    <p>Scan om mee te doen</p>
+    <img id="qr-img" src="" alt="QR Code laden..." />
+    <div id="join-url"></div>
+  </div>
+
+  <div id="players-section">
+    <h3>Spelers</h3>
+    <div id="player-list"><div style="color:#444;font-size:12px;">Wachten op spelers...</div></div>
+  </div>
+
+  <div class="powerup-legend">
+    <div class="powerup-legend-item">⚡ Sneller</div>
+    <div class="powerup-legend-item">🐢 Langzamer</div>
+  </div>
+
+  <div id="controls">
+    <button id="btn-start" disabled>Start spel</button>
+    <button id="btn-reset">Reset</button>
+  </div>
+</div>
+
+<div id="game-area">
+  <canvas id="canvas"></canvas>
+  <div id="overlay">
+    <h2>SNAKE PARTY</h2>
+    <p id="overlay-sub">Scan de QR-code om mee te doen</p>
+    <div id="winner-text"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const overlayH2 = overlay.querySelector('h2');
+const overlaySub = document.getElementById('overlay-sub');
+const winnerText = document.getElementById('winner-text');
+const btnStart = document.getElementById('btn-start');
+const btnReset = document.getElementById('btn-reset');
+const playerList = document.getElementById('player-list');
+
+let state = null;
+let CELL = 14;
+
+const POWERUP_EMOJI = {
+  speed_up: '⚡',
+  speed_down: '🐢',
+};
+
+const EFFECT_LABELS = {
+  speed_up: '⚡ SNEL',
+  speed_down: '🐢 TRAAG',
+};
+
+function resizeCanvas(gridW, gridH) {
+  const maxW = window.innerWidth - 280;
+  const maxH = window.innerHeight - 20;
+  CELL = Math.floor(Math.min(maxW / gridW, maxH / gridH));
+  canvas.width = gridW * CELL;
+  canvas.height = gridH * CELL;
+}
+
+function draw() {
+  if (!state) return;
+  const { gridWidth, gridHeight, players, powerups, phase } = state;
+
+  resizeCanvas(gridWidth, gridHeight);
+  ctx.fillStyle = '#0d0d14';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#151520';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x <= gridWidth; x++) {
+    ctx.beginPath(); ctx.moveTo(x * CELL, 0); ctx.lineTo(x * CELL, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= gridHeight; y++) {
+    ctx.beginPath(); ctx.moveTo(0, y * CELL); ctx.lineTo(canvas.width, y * CELL); ctx.stroke();
+  }
+
+  for (const pu of powerups) {
+    const emoji = POWERUP_EMOJI[pu.type] || '?';
+    const pulse = 0.7 + 0.3 * Math.sin(Date.now() / 200);
+    ctx.font = `${CELL * pulse}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emoji, pu.x * CELL + CELL / 2, pu.y * CELL + CELL / 2);
+  }
+
+  for (const player of players) {
+    if (!player.segments.length) continue;
+    const alpha = player.alive ? 1 : 0.25;
+    ctx.globalAlpha = alpha;
+
+    for (let i = 0; i < player.segments.length; i++) {
+      const seg = player.segments[i];
+      const isHead = i === 0;
+      const pad = isHead ? 1 : 2;
+      ctx.fillStyle = isHead ? '#fff' : player.color;
+      ctx.fillRect(seg.x * CELL + pad, seg.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
+    }
+
+    ctx.globalAlpha = 1;
+  }
+}
+
+function renderSidebar() {
+  if (!state) return;
+  const { players, phase } = state;
+
+  btnStart.disabled = phase !== 'lobby' || players.length < 2;
+
+  if (players.length === 0) {
+    playerList.innerHTML = '<div style="color:#444;font-size:12px;">Wachten op spelers...</div>';
+    return;
+  }
+
+  playerList.innerHTML = players.map(p => {
+    const effects = p.effects.map(e => `<span class="effect-badge">${EFFECT_LABELS[e] || e}</span>`).join('');
+    return `<div class="player-entry ${p.alive ? '' : 'player-dead'}">
+      <div class="player-dot" style="background:${p.color}"></div>
+      <span class="player-name">${p.name}</span>
+      ${effects}
+      <span class="player-score">${p.score}</span>
+    </div>`;
+  }).join('');
+}
+
+function updateOverlay(type, winnerId) {
+  if (type === 'lobby') {
+    overlay.classList.remove('hidden');
+    overlayH2.textContent = 'SNAKE PARTY';
+    overlaySub.textContent = 'Scan de QR-code om mee te doen';
+    winnerText.textContent = '';
+  } else if (type === 'playing') {
+    overlay.classList.add('hidden');
+  } else if (type === 'ended') {
+    overlay.classList.remove('hidden');
+    const winner = state?.players.find(p => p.id === winnerId);
+    overlayH2.textContent = 'GAME OVER';
+    overlaySub.textContent = '';
+    winnerText.textContent = winner ? `🏆 ${winner.name} wint!` : 'Gelijkspel!';
+    winnerText.style.color = winner?.color || '#fff';
+  }
+}
+
+const ws = new WebSocket(`ws://${location.host}`);
+
+ws.onopen = () => {
+  ws.send(JSON.stringify({ type: 'register_host' }));
+};
+
+ws.onmessage = (e) => {
+  const msg = JSON.parse(e.data);
+
+  if (msg.type === 'state') {
+    state = msg.state;
+    draw();
+    renderSidebar();
+    if (state.phase === 'lobby') updateOverlay('lobby');
+    else if (state.phase === 'playing') updateOverlay('playing');
+  }
+
+  if (msg.type === 'game_over') {
+    state = msg.state;
+    draw();
+    renderSidebar();
+    updateOverlay('ended', msg.winnerId);
+  }
+};
+
+btnStart.addEventListener('click', () => {
+  ws.send(JSON.stringify({ type: 'start_game' }));
+});
+
+btnReset.addEventListener('click', () => {
+  ws.send(JSON.stringify({ type: 'reset_game' }));
+});
+
+async function loadQR() {
+  const res = await fetch('/qr');
+  const { qr, url } = await res.json();
+  document.getElementById('qr-img').src = qr;
+  document.getElementById('join-url').textContent = url;
+}
+
+loadQR();
+setInterval(draw, 50);
+</script>
+</body>
+</html>
